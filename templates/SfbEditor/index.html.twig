@@ -1,0 +1,688 @@
+{% extends 'layout.html.twig' %}
+
+{% set sfb_v = '20260310k' %}
+{% set js_extra = ['text'] %}
+
+{% block stylesheets %}
+	{{ parent() }}
+	<link rel="stylesheet" href="{{ asset('css/sfb-editor.css') }}?v={{ asset_version }}-{{ sfb_v }}">
+{% endblock %}
+
+{% block content %}
+<div class="sfb-editor" id="sfb-editor"
+	data-routes="{{ sfb_routes|json_encode|e('html_attr') }}"
+	data-noms="{{ noms|json_encode|e('html_attr') }}">
+
+	<nav class="sfb-steps" aria-label="Етапи">
+		<ol>
+			<li class="active" data-goto="mode"><a href="#"><span class="sfb-step-n">0</span><span class="sfb-step-t">Режим</span></a></li>
+			<li data-goto="file"><a href="#"><span class="sfb-step-n">1</span><span class="sfb-step-t">Файл</span></a></li>
+			<li data-goto="format" id="nav-format-item" class="is-locked"><a href="#"><span class="sfb-step-n">2</span><span class="sfb-step-t">Форматиране</span></a></li>
+			<li data-goto="info" id="nav-info-item" class="is-locked"><a href="#"><span class="sfb-step-n">3</span><span class="sfb-step-t">Инфо</span></a></li>
+			<li data-goto="check" id="nav-check-item" class="is-locked"><a href="#"><span class="sfb-step-n">4</span><span class="sfb-step-t">Проверка</span></a></li>
+		</ol>
+	</nav>
+
+	<section class="screen is-active" id="screen-mode">
+		<p class="muted" style="margin-top:0">Първо избери режим. После файл. Файлът е временен и не се записва в база.</p>
+		<div class="choice-grid three">
+			<button type="button" class="choice-card" data-mode="single">
+				<span class="fa fa-book"></span>
+				<h3>Една книга — едно произведение</h3>
+				<p>Един текст. Големият <code>I&gt;</code>…<code>I$</code> в края на файла.</p>
+			</button>
+			<button type="button" class="choice-card" data-mode="multi">
+				<span class="fa fa-folder-open"></span>
+				<h3>Една книга — много произведения</h3>
+				<p>Сборник и др. Големият блок пак в края. По избор — малък блок след всяко.</p>
+			</button>
+			<button type="button" class="choice-card" data-mode="gamebook">
+				<span class="fa fa-gamepad"></span>
+				<h3>Книга-игра</h3>
+				<p>Препратки към епизод <code>#номер</code>, таблици.</p>
+			</button>
+		</div>
+		<div class="well" style="margin-top:1rem">
+			<span class="fa fa-info-circle"></span>
+			Сваляне по всяко време: txt, UTF-8 без BOM.
+			· <a href="https://chitanka.info/docs/sfb" target="_blank" rel="noopener">docs/sfb</a>
+			· <a href="{{ path('sandbox') }}">пясъчник</a>
+		</div>
+	</section>
+
+	<section class="screen" id="screen-file">
+		<p class="muted" style="margin-top:0">
+			Режим: <strong id="mode-label">—</strong>.
+			<strong>Word</strong> → форматиране → инфо → проверка.
+			<strong>txt</strong> → направо проверка.
+		</p>
+		<div class="upload-box">
+			<label for="sfb-file-input"><strong>Избери файл</strong> (.docx / .txt / .sfb)</label>
+			<input type="file" id="sfb-file-input" accept=".docx,.txt,.sfb,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+			<p class="muted small" id="upload-status" style="margin:.4rem 0 0"></p>
+		</div>
+		<div class="toolbar" style="margin-top:1rem">
+			<button type="button" class="btn-sfb btn-ghost" id="btn-back-mode">← Смени режима</button>
+		</div>
+	</section>
+
+	<div class="shared-work" id="shared-work">
+		<div class="status-strip">
+			<div class="status-main">
+				<span class="status-file" id="file-name">—</span>
+				<span class="sfb-pill" id="file-kind">—</span>
+				<span class="sfb-pill sfb-pill-temp">временен</span>
+				<span class="sfb-pill sfb-pill-raw" id="file-state">—</span>
+			</div>
+			<div class="status-meta">Намерени: <strong id="find-count">0</strong></div>
+		</div>
+		<div class="toolbar compact-toolbar">
+			<span class="label">Сваляне</span>
+			<a class="btn-sfb btn-primary" id="btn-download" href="#">Свали txt</a>
+			<a class="btn-sfb" id="btn-download-zip" href="#">Свали zip</a>
+			<button type="button" class="btn-sfb btn-ghost" id="btn-new">Нов файл</button>
+		</div>
+	</div>
+
+	<section class="screen" id="screen-format">
+		<div class="stage-banner">
+			<span class="stage-num">Етап 1</span>
+			<strong>Форматиране</strong>
+			<p>
+				Автоматично: намери → приложи / пропусни / всички от вида.
+				И на ръка: търси курсив/подчертано, скрол, маркирай абзац, сложи маркер.
+				Пиеса: ремарки/дидаскалии с едноредов <code>N</code> (няма го в docs, но живее на сайта).
+				<a href="https://chitanka.info/docs/sfb" target="_blank" rel="noopener">docs/sfb</a>
+			</p>
+		</div>
+		<div class="toolbar compact-toolbar action-toolbar">
+			<span class="label">Авто</span>
+			<button type="button" class="btn-sfb btn-primary" id="btn-format-all">Целия документ</button>
+			<button type="button" class="btn-sfb" id="btn-format-one">Едно по едно</button>
+			<span class="toolbar-sep" aria-hidden="true"></span>
+			<span class="label">Ръчно</span>
+			<button type="button" class="btn-sfb" id="btn-scroll-focus">Към текста ↓</button>
+			<button type="button" class="btn-sfb btn-primary" id="btn-expand-doc">Голям прозорец</button>
+			<span class="toolbar-sep" aria-hidden="true"></span>
+			<button type="button" class="btn-sfb btn-primary" id="btn-to-info">Към етап 2 — инфо →</button>
+		</div>
+		<div class="well gamebook-ep-bar" id="gamebook-ep-bar" hidden>
+			<strong>Книга-игра · епизоди</strong>
+			<p class="muted small" style="margin:.35rem 0 .55rem">
+				Без <code>&gt;	Епизоди</code> сайтът <em>не крие</em> епизодите — мелето не може да почне нормално.
+				Кликни първия епизод (обикновено „1“), после бутона. Ще се сложи заглавката (ако я няма)
+				и оттам нататък числата стават <code>&gt;&gt;	N</code>. Препратките могат да са <code>#N</code> или <code>&#123;#…&#125;</code> — все тая.
+			</p>
+			<div class="toolbar" style="margin:0">
+				<button type="button" class="btn-sfb btn-primary" id="btn-ep-start-here" title="Постави > Епизоди преди избрания абзац и маркирай епизодите оттук">Епизоди оттук →</button>
+				<span class="muted small" id="gamebook-ep-status">Кликни абзаца на първия епизод</span>
+			</div>
+		</div>
+
+		<div class="doc-workspace" id="doc-workspace">
+			<div class="ws-chrome" id="ws-chrome">
+				<div class="ws-ribbon" id="ws-ribbon">
+					<div class="ws-ribbon-tabs" role="tablist">
+						<button type="button" class="ws-tab is-active" data-ribbon="home" role="tab" aria-selected="true">Начало</button>
+						<button type="button" class="ws-tab" data-ribbon="find" role="tab" aria-selected="false">Форматиране <em id="find-toggle-count">0</em></button>
+						<button type="button" class="ws-tab" data-ribbon="tables" role="tab" aria-selected="false">Таблици <em id="tables-tab-count">0</em></button>
+						<button type="button" class="ws-tab" data-ribbon="images" role="tab" aria-selected="false">Картинки <em id="images-tab-count">0</em></button>
+						<button type="button" class="ws-tab" data-ribbon="styles" role="tab" aria-selected="false">Стилове</button>
+						<button type="button" class="ws-tab" data-ribbon="markers" role="tab" aria-selected="false">Маркери</button>
+						<button type="button" class="ws-tab" data-ribbon="replace" role="tab" aria-selected="false">Замяна</button>
+						<span class="ws-ribbon-spacer"></span>
+						<button type="button" class="btn-sfb btn-primary" data-sfb-preview title="Как ще изглежда маркираното в МБ / пясъчника — отметка на абзац/таблица, после Преглед">Преглед</button>
+						<button type="button" class="btn-sfb" id="btn-refresh-editor" title="Презареди Word изгледа от сървъра">Опресни</button>
+						<button type="button" class="btn-sfb btn-primary" id="btn-save-word">Запиши</button>
+						<button type="button" class="btn-sfb" id="btn-sfb-click-sync" aria-pressed="false" title="Когато е включено и SFB панелът е отворен: клик в редактора скача към същото място в SFB. Изключено по подразбиране — не бави.">→ SFB</button>
+						<span class="muted small" id="word-save-status"></span>
+						<button type="button" class="btn-sfb" id="btn-ws-top" title="Към началото">↑</button>
+						<button type="button" class="btn-sfb btn-primary btn-expand-open" id="btn-expand-open">На цял екран</button>
+						<button type="button" class="btn-sfb btn-expand-close" id="btn-expand-close">Esc</button>
+					</div>
+
+					<div class="ws-ribbon-body">
+						<div class="ws-pane is-active" data-ribbon-pane="home" role="tabpanel">
+							<div class="ws-group">
+								<span class="ws-g-label">Ред</span>
+								<button type="button" class="btn-sfb btn-primary" id="btn-add-para" title="Нов ред (Enter)">+ Ред</button>
+								<button type="button" class="btn-sfb" id="btn-add-para-end" title="В края">+ Край</button>
+							</div>
+							<div class="ws-group">
+								<span class="ws-g-label">Избор</span>
+								<button type="button" class="btn-sfb" id="btn-select-all" title="Маркирай всички (видимите)">Всички</button>
+								<button type="button" class="btn-sfb" id="btn-select-empty" title="Празни">Празни</button>
+								<button type="button" class="btn-sfb btn-ghost" id="btn-clear-sel" title="Изчисти избора">Изчисти</button>
+								<button type="button" class="btn-sfb" id="btn-del-paras" disabled title="Ctrl+Delete">Изтрий</button>
+								<span class="muted small" id="para-sel-status"></span>
+							</div>
+							<div class="ws-group" id="view-filter-bar" title="След форматиране — само редове с >/>>/|/C/P… за преглед без скрол">
+								<span class="ws-g-label">Изглед</span>
+								<button type="button" class="btn-sfb is-active" data-view-filter="all" title="Целият текст">Всички</button>
+								<button type="button" class="btn-sfb" data-view-filter="markers" title="Само редове със секционни и блокови маркери">Само маркери</button>
+								<input type="search" id="view-filter-q" placeholder="търси в маркерите…" autocomplete="off" title="Филтрира видимите маркер-редове по текст">
+								<span class="muted small" id="view-filter-status"></span>
+							</div>
+							<div class="ws-group ws-group-hint">
+								<span class="muted small" title="Alt+↑/↓ · Shift+Alt · Space — сред видимите редове">Alt+↑↓ · Space</span>
+							</div>
+						</div>
+
+						<div class="ws-pane" data-ribbon-pane="find" role="tabpanel" hidden>
+							<div class="find-workbench" id="find-panel">
+								<div class="find-workbench-head">
+									<div class="find-filters" id="find-filters"></div>
+									<button type="button" class="btn-sfb" id="btn-find-list-toggle" title="Списък">Списък</button>
+									<button type="button" class="btn-sfb btn-primary" id="btn-format-pending-kind" title="Приложи">Приложи</button>
+								</div>
+								<ul class="find-list" id="find-list" hidden></ul>
+							</div>
+						</div>
+
+						<div class="ws-pane" data-ribbon-pane="tables" role="tabpanel" hidden>
+							<p class="ws-tables-howto muted small">
+								<strong>Общо</strong>
+								<a href="https://chitanka.info/docs/sfb/table" target="_blank" rel="noopener">docs/sfb/table</a>
+								— <em>+ нова таблица</em> за празна мрежа;
+								или маркирай редове → <em>Оформи като T&gt;</em>;
+								кликни клетка и пиши; <em>+ ред</em> / <em>+ кол.</em>;
+								SFB: <em>!</em> / <em>|| кол.</em> / <em>^ ред</em> / подравняване.
+								<strong>Книга-игра:</strong> M&gt; шанс / попълване.
+							</p>
+							<div class="ws-group">
+								<span class="ws-g-label">Изглед</span>
+								<button type="button" class="btn-sfb" data-view-filter="all">Всички</button>
+								<button type="button" class="btn-sfb" data-view-filter="tables" title="Само таблици в документа">Само таблици</button>
+								<span class="muted small" id="tables-view-status"></span>
+							</div>
+							<div class="ws-group">
+								<span class="ws-g-label">Word → SFB</span>
+								<button type="button" class="btn-sfb btn-primary" id="btn-format-tables" title="Приложи всички чакащи находки „таблица“ от Word">Приложи Word таблиците</button>
+								<span class="muted small" id="tables-pending-hint">—</span>
+							</div>
+							<div class="ws-group">
+								<span class="ws-g-label">Клетки</span>
+								<button type="button" class="btn-sfb" id="btn-table-add-row" title="Добави ред">+ ред</button>
+								<button type="button" class="btn-sfb" id="btn-table-add-col" title="Добави колона">+ кол.</button>
+								<button type="button" class="btn-sfb" id="btn-table-del-row" title="Изтрий реда на активната клетка">− ред</button>
+								<button type="button" class="btn-sfb" id="btn-table-del-col" title="Изтрий колоната на активната клетка">− кол.</button>
+								<button type="button" class="btn-sfb" id="btn-table-merge-next" title="Слепи текста с дясната клетка (поправка на счупен Word, не SFB colspan)">Слепи текст →</button>
+								<button type="button" class="btn-sfb" id="btn-table-to-text" title="Развий като редове с | — оправи ръчно, после Оформи като T>">Към текст</button>
+							</div>
+							<div class="ws-group">
+								<span class="ws-g-label">SFB</span>
+								<button type="button" class="btn-sfb btn-primary" id="btn-table-title" title="Заглавие на таблицата: ред # + таб след T> (docs/sfb/table)"># заглавие</button>
+								<button type="button" class="btn-sfb" id="btn-table-th" title="Заглавна клетка ! (docs/sfb/table)">!</button>
+								<button type="button" class="btn-sfb" id="btn-table-colspan" title="Сливане на колони: повторен | (|| = 2 колони)">|| кол.</button>
+								<button type="button" class="btn-sfb" id="btn-table-rowspan" title="Сливане с горния ред: |^">^ ред</button>
+								<button type="button" class="btn-sfb" id="btn-table-align-l" title="Хоризонтално ляво |&lt;">&lt;</button>
+								<button type="button" class="btn-sfb" id="btn-table-align-c" title="Хоризонтално център |.">.</button>
+								<button type="button" class="btn-sfb" id="btn-table-align-r" title="Хоризонтално дясно |&gt;">&gt;</button>
+								<button type="button" class="btn-sfb" id="btn-table-valign-t" title="Вертикално горе |-">-</button>
+								<button type="button" class="btn-sfb" id="btn-table-valign-m" title="Вертикално среда |=">=</button>
+								<button type="button" class="btn-sfb" id="btn-table-valign-b" title="Вертикално долу |_">_</button>
+							</div>
+							<div class="ws-group">
+								<span class="ws-g-label">Нова</span>
+								<button type="button" class="btn-sfb btn-primary" id="btn-table-new" title="Празна таблица с N реда × M колони — после пиши в клетките, + ред / + кол.">+ нова таблица</button>
+							</div>
+							<div class="ws-group">
+								<span class="ws-g-label">От редове</span>
+								<button type="button" class="btn-sfb" id="btn-table-make" title="Маркирани текстови редове (с | или без) → таблица T>…T$">Оформи като T&gt;</button>
+								<button type="button" class="btn-sfb" data-mk="T" title="Обвивка T>…T$ около обикновени редове (не за готова таблица — тя сама си е T>)">Само T&gt;…T$</button>
+								<button type="button" class="btn-sfb" data-mk="!" title="Маркирай клетките от реда като заглавни !">! ред</button>
+							</div>
+							<div class="ws-group" id="tables-gamebook-tools">
+								<span class="ws-g-label">Книга-игра</span>
+								<button type="button" class="btn-sfb btn-primary" id="btn-table-chance" title="M> js-chance-table — случайно число / таблица на шанса">Шанс</button>
+								<button type="button" class="btn-sfb" id="btn-table-gb-input" title="M> js-gamebook-input — таблица за попълване">Попълване</button>
+								<button type="button" class="btn-sfb" id="btn-table-chance-new" title="Вмъкни нова примерна таблица на шанса">+ нова шанс</button>
+							</div>
+						</div>
+
+						<div class="ws-pane" data-ribbon-pane="styles" role="tabpanel" hidden>
+							<p class="ws-tables-howto muted small">
+								<strong>Стиловете се използват рядко.</strong>
+								Предпочитай семантични маркери (&gt;, C, P, E…).
+								Само в изключителни случаи:
+								<a href="https://chitanka.info/docs/sfb/styles" target="_blank" rel="noopener">docs/sfb/styles</a>
+								— блоков <code>M&gt; стил</code>…<code>M$</code>
+								или в ред <code>&#123;m стил&#125;…&#123;/m&#125;</code>
+								(center, frame, large, sujet2…).
+							</p>
+							<div class="ws-group">
+								<span class="ws-g-label">Блок M&gt;</span>
+								<button type="button" class="btn-sfb btn-primary" data-m-block="center" title="M&gt; center … M$ около маркираните абзаци">center</button>
+								<button type="button" class="btn-sfb" data-m-block="frame" title="M&gt; frame — рамка / табела">frame</button>
+								<button type="button" class="btn-sfb" data-m-block="right" title="M&gt; right">right</button>
+								<button type="button" class="btn-sfb" data-m-block="left" title="M&gt; left">left</button>
+								<button type="button" class="btn-sfb" data-m-block="large" title="M&gt; large">large</button>
+								<button type="button" class="btn-sfb" data-m-block="small" title="M&gt; small">small</button>
+								<button type="button" class="btn-sfb" data-m-block="sujet2" title="M&gt; sujet2 — втора сюжетна линия">sujet2</button>
+								<button type="button" class="btn-sfb" data-m-block="" title="Свободен стил / няколко със запетая">друг…</button>
+							</div>
+							<div class="ws-group">
+								<span class="ws-g-label">В ред &#123;m&#125;</span>
+								<button type="button" class="btn-sfb" data-m-inline="center" title="&#123;m center&#125;…&#123;/m&#125;">center</button>
+								<button type="button" class="btn-sfb" data-m-inline="frame" title="&#123;m frame&#125;…&#123;/m&#125;">frame</button>
+								<button type="button" class="btn-sfb" data-m-inline="large" title="&#123;m large&#125;…&#123;/m&#125;">large</button>
+								<button type="button" class="btn-sfb" data-m-inline="small" title="&#123;m small&#125;…&#123;/m&#125;">small</button>
+								<button type="button" class="btn-sfb" data-m-inline="smallcaps" title="&#123;m smallcaps&#125;…&#123;/m&#125;">smallcaps</button>
+								<button type="button" class="btn-sfb" data-m-inline="cursive" title="&#123;m cursive&#125;…&#123;/m&#125;">cursive</button>
+								<button type="button" class="btn-sfb" data-m-inline="" title="Свободен стил върху селекцията">друг…</button>
+							</div>
+						</div>
+
+						<div class="ws-pane" data-ribbon-pane="images" role="tabpanel" hidden>
+							<p class="ws-tables-howto muted small">
+								<strong>Картинки</strong>
+								<a href="https://chitanka.info/docs/sfb/images" target="_blank" rel="noopener">docs/sfb/images</a>
+								— сама на ред → центрирана
+								<code>&#123;img:file&#125;</code>;
+								алт. текст <code>&#123;img:file|Alt&#125;</code>;
+								надпис <code>&#123;img:file|#Текст&#125;</code>;
+								встрани от следващия абзац:
+								<code>|-left</code> / <code>|-right</code>.
+								Имената: латиница, малки букви, <code>_</code> вместо интервали.
+							</p>
+							<div class="ws-group">
+								<span class="ws-g-label">Изглед</span>
+								<button type="button" class="btn-sfb" data-view-filter="all">Всички</button>
+								<button type="button" class="btn-sfb" data-view-filter="images" title="Само абзаци с картинки">Само картинки</button>
+								<span class="muted small" id="images-view-status">—</span>
+							</div>
+							<div class="ws-group">
+								<span class="ws-g-label">Word → SFB</span>
+								<button type="button" class="btn-sfb btn-primary" id="btn-format-images" title="Приложи всички чакащи находки „картинка“">Приложи Word картинките</button>
+								<span class="muted small" id="images-pending-hint">—</span>
+							</div>
+							<div class="ws-group">
+								<span class="ws-g-label">Позиция</span>
+								<button type="button" class="btn-sfb btn-primary" data-img-style="center" title="Сама на ред → центрирана &#123;img:file&#125;">center</button>
+								<button type="button" class="btn-sfb" data-img-style="left" title="&#123;img:file|-left&#125; — вляво от следващия текст">-left</button>
+								<button type="button" class="btn-sfb" data-img-style="right" title="&#123;img:file|-right&#125; — вдясно от следващия текст">-right</button>
+							</div>
+							<div class="ws-group">
+								<span class="ws-g-label">Текст</span>
+								<button type="button" class="btn-sfb" data-img-style="alt" title="&#123;img:file|Alt текст&#125; — ако картинката не се зареди">alt…</button>
+								<button type="button" class="btn-sfb" data-img-style="caption" title="&#123;img:file|#Надпис&#125; — текст под картинката">#надпис…</button>
+								<button type="button" class="btn-sfb btn-ghost" data-img-style="clear-text" title="Маха alt и надпис — остава само &#123;img:file&#125; (± float)">изчисти текст</button>
+							</div>
+						</div>
+
+						<div class="ws-pane" data-ribbon-pane="markers" role="tabpanel" hidden>
+							<div class="ws-group">
+								<span class="ws-g-label">Изглед</span>
+								<button type="button" class="btn-sfb" data-view-filter="all" title="Целият текст">Всички</button>
+								<button type="button" class="btn-sfb" data-view-filter="markers" title="Само редове с >/>>/|/C/P…">Само маркери</button>
+								<span class="muted small">Alt+↑↓ между видимите</span>
+							</div>
+							<div class="ws-group" id="find-bar">
+								<span class="ws-g-label">Намери</span>
+								<button type="button" class="btn-sfb" data-find-style="italic">курсив</button>
+								<button type="button" class="btn-sfb" data-find-style="underline">подч.</button>
+								<button type="button" class="btn-sfb" data-find-style="bold">болд</button>
+								<button type="button" class="btn-sfb" data-find-style="strike">зач.</button>
+								<button type="button" class="btn-sfb" data-find-style="sup">sup</button>
+								<button type="button" class="btn-sfb" data-find-style="sub">sub</button>
+								<input type="search" id="find-text" placeholder="дума…" autocomplete="off">
+								<button type="button" class="btn-sfb" id="btn-find-prev">↑</button>
+								<button type="button" class="btn-sfb" id="btn-find-next">↓</button>
+								<span class="find-status" id="find-status">—</span>
+							</div>
+							<div class="ws-group" id="marker-bar">
+								<span class="ws-g-label">Ред</span>
+								<button type="button" class="btn-sfb" data-mk="|" title="заглавие">|</button>
+								<button type="button" class="btn-sfb" data-mk="#" title="подзаглавие">#</button>
+								<button type="button" class="btn-sfb" data-mk=">" title="Heading 1">&gt;</button>
+								<button type="button" class="btn-sfb" data-mk=">>" title="Heading 2">&gt;&gt;</button>
+								<button type="button" class="btn-sfb" data-mk=">>>" title="Heading 3">&gt;&gt;&gt;</button>
+								<button type="button" class="btn-sfb" data-mk=">>>>" title="Heading 4">&gt;&gt;&gt;&gt;</button>
+								<button type="button" class="btn-sfb" data-mk=">>>>>" title="Heading 5">&gt;&gt;&gt;&gt;&gt;</button>
+								<button type="button" class="btn-sfb" data-mk="@" title="автор">@</button>
+								<button type="button" class="btn-sfb" data-mk="@@" title="място">@@</button>
+								<button type="button" class="btn-sfb" data-mk="!" title="таблица">!</button>
+								<button type="button" class="btn-sfb" data-mk="Fline" title="F ред">F·</button>
+								<button type="button" class="btn-sfb" data-mk="N" title="Пиеса · ремарка/дидаскалия: N	(Влиза.) — не е в docs/sfb, но се ползва; извежда се наклонено">N</button>
+								<span class="ws-g-sep" aria-hidden="true"></span>
+								<span class="ws-g-label">Блок</span>
+								<button type="button" class="btn-sfb" data-mk="A" title="анотация">A</button>
+								<button type="button" class="btn-sfb" data-mk="C" title="цитат">C</button>
+								<button type="button" class="btn-sfb" data-mk="D" title="посвещение">D</button>
+								<button type="button" class="btn-sfb" data-mk="E" title="епиграф">E</button>
+								<button type="button" class="btn-sfb" data-mk="F" title="преформатиран">F</button>
+								<button type="button" class="btn-sfb" data-mk="P" title="стих">P</button>
+								<button type="button" class="btn-sfb" data-mk="T" title="блок T>…T$ около избраните (виж таб Таблици)">T</button>
+								<button type="button" class="btn-sfb" data-mk="M" title="стил">M</button>
+								<button type="button" class="btn-sfb" data-mk="I" title="инфо">I</button>
+								<button type="button" class="btn-sfb" data-mk="S" title="табелка">S</button>
+								<span class="ws-g-sep" aria-hidden="true"></span>
+								<span class="ws-g-label">В ред</span>
+								<button type="button" class="btn-sfb" data-mk="{e}" title="акцент → _…_">_</button>
+								<button type="button" class="btn-sfb" data-mk="{s}" title="силен → __…__">__</button>
+								<button type="button" class="btn-sfb" data-mk="{del}" title="зачертан">{{ '{del}' }}</button>
+								<button type="button" class="btn-sfb" data-mk="{sup}" title="горен">{{ '{sup}' }}</button>
+								<button type="button" class="btn-sfb" data-mk="{sub}" title="долен">{{ '{sub}' }}</button>
+								<button type="button" class="btn-sfb" data-mk="{pre}" title="pre">{{ '{pre}' }}</button>
+								<button type="button" class="btn-sfb" data-mk="{m}" title="Стил в ред: &#123;m стил&#125;…&#123;/m&#125; (рядко — виж таб Стилове)">{{ '{m}' }}</button>
+								<button type="button" class="btn-sfb" data-mk="accent" title="Ударение (читанка): маркирай буква → о`">о`</button>
+								<span class="ws-g-sep" aria-hidden="true"></span>
+								<span class="ws-g-label">Препратки</span>
+								<button type="button" class="btn-sfb" data-mk="link-int" title="Вътрешна: &#123;#id&#125; · &#123;#id|текст/&#125; · &#123;#id&#125;текст&#123;/#&#125;">&#123;#…&#125;</button>
+								<button type="button" class="btn-sfb" data-mk="link-ep" title="Епизод (книга-игра): #номер">#N</button>
+								<button type="button" class="btn-sfb" data-mk="link-ext" title="Външна: [[url|текст]]">[[|]]</button>
+								<button type="button" class="btn-sfb" data-mk="link-a" title="Котва: &#123;a:id&#125;">&#123;a:&#125;</button>
+								<span class="ws-g-sep" aria-hidden="true"></span>
+								<span class="ws-g-label">Бележ.</span>
+								<button type="button" class="btn-sfb" data-mk="fnmark" title="Знак * в текста (горен индекс) — сложи курсора или селектирай">*</button>
+								<button type="button" class="btn-sfb" data-mk="fn" title="Бележка под линия: обвива селекцията или целия абзац като [* текст]">[*]</button>
+								<span class="ws-g-sep" aria-hidden="true"></span>
+								<span class="ws-g-label">Изчисти</span>
+								<button type="button" class="btn-sfb btn-clear-mk" id="btn-clear-inline" title="Маха _/__/курсив/болд от избраните абзаци (и целия P&gt; блок). Секциите остават.">Махни акценти</button>
+								<button type="button" class="btn-sfb btn-clear-mk" id="btn-clear-mk" title="Маха всички блокови маркери (A/C/E…) в целия документ. Едноредови — само на избраните абзаци.">Изчисти маркери</button>
+							</div>
+						</div>
+
+						<div class="ws-pane" data-ribbon-pane="replace" role="tabpanel" hidden>
+							<div class="ws-group replace-toolbar">
+								<span class="ws-g-label">Знаци</span>
+								<button type="button" class="btn-sfb" data-replace="dashes" title="Тирета">Тирета</button>
+								<button type="button" class="btn-sfb" data-replace="quotes_bg" title="Български „…“">„“</button>
+								<button type="button" class="btn-sfb" data-replace="quotes_fr" title="Френски «…»">«»</button>
+								<button type="button" class="btn-sfb" data-replace="quotes_straight" title="Прави &quot;…&quot;">&quot;&quot;</button>
+								<button type="button" class="btn-sfb" data-replace="spaces" title="Интервали">Интерв.</button>
+								<button type="button" class="btn-sfb" data-replace="ellipsis" title="FixElipsis: ... и . . . → …">…</button>
+								<button type="button" class="btn-sfb" data-replace="tabs" title="Табулации">Tab</button>
+								<button type="button" class="btn-sfb" data-replace="misc" title="Разни (вкл. …, апострофи, ѝ→й)">Разни</button>
+								<button type="button" class="btn-sfb" data-replace="yi" title="ѝ → й">ѝ→й</button>
+								<button type="button" class="btn-sfb" data-replace="optimize" title="Optimize _/__">_/__</button>
+								<span class="ws-g-sep" aria-hidden="true"></span>
+								<span class="ws-g-label">Редове</span>
+								<button type="button" class="btn-sfb btn-primary" data-replace="blank_lines" title="docs/sfb: ×2 преди секция, ×1 след; еднакво ниво слепени, различно ниво ×1; около * * * ×1; без празни около C>/E>; в P> куплет ×1. Plot ×2 = „Единични→двойни“.">Празни редове</button>
+								<button type="button" class="btn-sfb" data-replace="blank_single" title="Както в макросите: единичен празен ред между абзаци → два (сюжетен разделител)">Единичен празен</button>
+								<span class="ws-g-sep" aria-hidden="true"></span>
+								<span class="ws-g-label">Букви</span>
+								<button type="button" class="btn-sfb" data-case="upper" title="ГЛАВНИ — документ / отметнати">АА</button>
+								<button type="button" class="btn-sfb" data-case="lower" title="малки — документ / отметнати">аа</button>
+								<button type="button" class="btn-sfb" data-case="sentence" title="Първа буква — документ / отметнати">Аа</button>
+								<span class="muted small" id="replace-status"></span>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div class="sfb-fold" data-fold="word" id="word-fold">
+				<div class="sfb-fold-body">
+					<div class="word-view-filter-hint" id="word-view-filter-hint" hidden role="status">
+						<span class="word-view-filter-hint-msg"></span>
+						<button type="button" class="btn-sfb btn-primary" id="btn-clear-view-filter" title="Махни филтъра и покажи целия текст">Покажи всички</button>
+					</div>
+					<div class="word-view is-editor" id="word-view" tabindex="0" aria-label="Редактор на документа"></div>
+				</div>
+			</div>
+
+			<div class="sfb-splitter" id="sfb-splitter" role="separator" aria-orientation="horizontal" aria-label="Влачи за височина на SFB панела" hidden title="Влачи нагоре/надолу"></div>
+
+			<div class="sfb-fold is-collapsed" id="sfb-text-box" data-fold="sfb-text">
+				<button type="button" class="sfb-fold-toggle" aria-expanded="false">
+					<span class="sfb-fold-label">Текущ SFB текст</span>
+					<span class="sfb-fold-state">сгънато</span>
+					<span class="sfb-fold-chevron" aria-hidden="true">▼</span>
+				</button>
+				<div class="sfb-fold-body" hidden>
+					<p class="muted small fold-intro">Тук се вижда резултатът след маркер/замяна. При отваряне се опреснява от документа. Ctrl+S или бутона записва. Разделителят отгоре се влачи. Синхрон с клик: бутонът „→ SFB“ горе.</p>
+					<textarea class="sfb-edit" id="sfb-preview" spellcheck="false" rows="14"></textarea>
+					<div class="toolbar compact-toolbar word-save-bar">
+						<button type="button" class="btn-sfb" id="btn-refresh-sfb">Опресни SFB</button>
+						<button type="button" class="btn-sfb btn-primary" id="btn-save-text">Запиши текста</button>
+						<span class="muted small" id="text-save-status"></span>
+					</div>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<section class="screen" id="screen-info">
+		<div class="stage-banner">
+			<span class="stage-num">Етап 2</span>
+			<strong>Инфо блок</strong>
+			<span class="sfb-pill" id="info-mode-pill" hidden></span>
+			<p>
+				Големият <code>I&gt;</code> … <code>I$</code> е в <strong>самия край</strong>.
+				На екрана — български; във файла — английски кодове.
+				Празните полета не влизат. Частта след <code>I$</code> в шаблона (личност, файл) не е инфо блок.
+				<a href="https://chitanka.info/docs/sfb/info" target="_blank" rel="noopener">docs/sfb/info</a>
+			</p>
+		</div>
+
+		<div class="well" id="info-multi-opt" style="display:none;margin-bottom:1rem">
+			<strong>Малък блок след всяко произведение?</strong>
+			<p class="muted small" style="margin:.35rem 0 .55rem">
+				Само <code>$type=</code> <code>$year=</code> <code>$id=</code>, без <code>I&gt;</code>/<code>I$</code>.
+			</p>
+			<div class="toolbar" style="margin:0">
+				<div class="group">
+					<button type="button" class="btn-sfb btn-primary" id="btn-small-yes">Да — сложи малък блок</button>
+					<button type="button" class="btn-sfb" id="btn-small-no">Не — без малък блок</button>
+				</div>
+			</div>
+			<div id="info-per-work" style="margin-top:.85rem">
+				<label class="small" for="info-work-type">Тип</label>
+				<select id="info-work-type" style="display:block;margin:.3rem 0;max-width:22em"></select>
+				<label class="small" for="info-work-year">Година</label>
+				<input id="info-work-year" type="text" style="display:block;margin:.3rem 0;max-width:12em;padding:.3rem .45rem;border:1px solid #d9c97a;border-radius:3px">
+				<label class="small" for="info-work-id">id</label>
+				<input id="info-work-id" type="text" style="display:block;margin:.3rem 0;max-width:12em;padding:.3rem .45rem;border:1px solid #d9c97a;border-radius:3px">
+				<pre class="sfb-preview" id="info-work-preview" style="margin-top:.6rem;max-height:8em"></pre>
+			</div>
+		</div>
+
+		<div class="well">
+			<h3 style="margin:.1em 0 .6em;font-size:1.05em">Полета (екран на български)</h3>
+			<div class="info-grid" id="info-form">
+				<div class="info-col">
+					<label><span class="info-label">Оригинален автор <span class="info-tip" data-tip="Ако авторът вече е в МБ — може да се пропусне" tabindex="0" aria-label="Ако авторът вече е в МБ — може да се пропусне">?</span></span>
+						<input data-info="orig_author" type="text">
+					</label>
+					<label>Оригинална поредица <input data-info="orig_series" type="text"></label>
+					<label>№ в поредицата <input data-info="sernr" type="text"></label>
+					<label>Година <input data-info="year" type="text"></label>
+					<label>№ изд. поредица <input data-info="pub_sernr" type="text"></label>
+					<label>Преводач <input data-info="translator" type="text"></label>
+					<label><span class="info-label">id на произведението <span class="info-tip" data-tip="Ако го има в Читанка" tabindex="0" aria-label="Ако го има в Читанка">?</span></span>
+						<input data-info="id" type="text" inputmode="numeric"></label>
+					<label>Тип на произведението <select data-info="type" data-nom="work"></select></label>
+					<label>ISBN <input data-info="isbn" type="text"></label>
+				</div>
+				<div class="info-col">
+					<label>Оригинален език <select data-info="orig_lang" data-nom="lang"></select></label>
+					<label>Поредица <input data-info="series" type="text"></label>
+					<label>Оригинално заглавие <input data-info="orig_title" type="text"></label>
+					<label>Издателска поредица <input data-info="pub_series" type="text"></label>
+					<label>Година на издание <input data-info="pub_year" type="text"></label>
+					<label>Година на превод <input data-info="trans_year" type="text"></label>
+					<label><span class="info-label">book_id на книгата <span class="info-tip" data-tip="Ако я има в Читанка" tabindex="0" aria-label="Ако я има в Читанка">?</span></span>
+						<input data-info="book_id" type="text" inputmode="numeric"></label>
+					<label>biblioman_id <input data-info="biblioman_id" type="text"></label>
+				</div>
+				<label class="full"><span class="info-label">Категория <span class="info-tip" id="cat-tip" data-tip="Live search от базата; във файла — EN код" tabindex="0" aria-label="Live search от базата; във файла — EN код">?</span></span>
+					<div class="ls-wrap" id="cat-ls">
+						<input type="search" id="cat-search" placeholder="Търси категория…" autocomplete="off">
+						<ul class="ls-drop" id="cat-drop" role="listbox"></ul>
+						<div class="ls-picked" id="cat-picked">Няма избрана категория <button type="button" class="ls-clear" id="cat-clear" hidden>махни</button></div>
+						<input type="hidden" data-info="category" id="cat-value" value="">
+					</div>
+				</label>
+				<label class="full"><span class="info-label">Етикети (тагове) <span class="info-tip" data-tip="Live search · multi · не свободен текст" tabindex="0" aria-label="Live search · multi · не свободен текст">?</span></span>
+					<div class="ls-wrap" id="lab-ls">
+						<input type="search" id="lab-search" placeholder="Търси етикет…" autocomplete="off">
+						<ul class="ls-drop" id="lab-drop" role="listbox"></ul>
+						<div class="ls-chips" id="lab-chips"></div>
+					</div>
+				</label>
+				<label class="full">Последен ред (редактируем)
+					<input data-info="credit" type="text" value="Сканиране, корекция и форматиране:">
+				</label>
+			</div>
+			<label class="small" style="display:block;margin-top:1rem">Преглед във файла — празните редове липсват.</label>
+			<pre class="sfb-preview" id="info-file-preview"></pre>
+		</div>
+
+		<div class="toolbar">
+			<button type="button" class="btn-sfb btn-ghost" id="btn-back-format">← Към форматиране</button>
+			<button type="button" class="btn-sfb btn-primary" id="btn-save-info">Запиши инфо в текста</button>
+			<button type="button" class="btn-sfb btn-primary" id="btn-to-check">Към етап 3 — проверка →</button>
+		</div>
+	</section>
+
+	<section class="screen" id="screen-check">
+		<div class="stage-banner">
+			<span class="stage-num">Етап 3</span>
+			<strong>Проверка</strong>
+			<p>
+				Като при форматирането: списък + едно по едно (редакция или пропуск). Не всяка забележка е грешка —
+				Mandor / TOC / структура. Преди старт се записва текстът от кутията.
+				При txt/sfb тук са и замените на знаци (като в Mandor).
+			</p>
+		</div>
+		<div class="toolbar">
+			<div class="group">
+				<button type="button" class="btn-sfb btn-primary" id="btn-check">Стартирай проверката</button>
+				<button type="button" class="btn-sfb" id="btn-check-next" disabled>Следваща</button>
+				<span class="muted small" id="check-count">—</span>
+			</div>
+			<div class="group">
+				<button type="button" class="btn-sfb btn-ghost" id="btn-back-info">← Към инфо</button>
+			</div>
+		</div>
+		<div class="toolbar replace-toolbar" id="check-replace-toolbar" style="margin:.55rem 0;flex-wrap:wrap">
+			<span class="muted small" style="margin-right:.35rem">Замяна:</span>
+			<button type="button" class="btn-sfb" data-replace="dashes" title="Тирета">Тирета</button>
+			<button type="button" class="btn-sfb" data-replace="quotes_bg" title="Български „…“">„“</button>
+			<button type="button" class="btn-sfb" data-replace="quotes_fr" title="Френски «…»">«»</button>
+			<button type="button" class="btn-sfb" data-replace="quotes_straight" title="Прави &quot;…&quot;">&quot;&quot;</button>
+			<button type="button" class="btn-sfb" data-replace="spaces" title="Интервали">Интерв.</button>
+			<button type="button" class="btn-sfb" data-replace="ellipsis" title="... / . . . → …">…</button>
+			<button type="button" class="btn-sfb" data-replace="tabs" title="Табулации">Tab</button>
+			<button type="button" class="btn-sfb" data-replace="misc" title="Разни (…, апострофи, ѝ→й)">Разни</button>
+			<button type="button" class="btn-sfb" data-replace="yi" title="ѝ → й">ѝ→й</button>
+			<button type="button" class="btn-sfb" data-replace="optimize" title="Optimize _/__">_/__</button>
+			<button type="button" class="btn-sfb" id="btn-check-accent" title="Ударение (читанка): маркирай буква в текста → о`">о`</button>
+			<button type="button" class="btn-sfb btn-primary" data-replace="blank_lines" title="Празни редове по docs/sfb">Празни редове</button>
+			<button type="button" class="btn-sfb" data-replace="blank_single" title="Единичен празен → два">Единичен празен</button>
+			<span class="muted small" id="replace-status-check"></span>
+		</div>
+		<div class="find-workbench" id="check-panel" style="margin:.6rem 0">
+			<div class="find-workbench-head">
+				<div class="find-filters" id="check-filters"></div>
+				<button type="button" class="btn-sfb" id="btn-check-list-toggle" title="Списък">Списък</button>
+			</div>
+			<ul class="find-list" id="check-list" hidden></ul>
+			<details class="gamebook-map" id="gamebook-map" hidden>
+				<summary>Книга-игра · карта епизоди / препратки</summary>
+				<p class="muted small" id="gamebook-map-stats" style="margin:.35rem 0"></p>
+				<div class="gamebook-map-cols">
+					<div>
+						<strong class="small">Сираци (без входяща #)</strong>
+						<ul class="gamebook-map-list" id="gamebook-map-orphans"></ul>
+					</div>
+					<div>
+						<strong class="small">Мъртви # (няма епизод)</strong>
+						<ul class="gamebook-map-list" id="gamebook-map-broken"></ul>
+					</div>
+				</div>
+				<p class="muted small" style="margin:.4rem 0 0">Сирак може да е нарочно (старт, тайна връзка). Предложенията „на 12 → #12“ са в списъка забележки.</p>
+			</details>
+		</div>
+		<p class="muted small">Можеш да редактираш текста и тук преди/след проверката.</p>
+		<textarea class="sfb-edit" id="check-view" spellcheck="false" rows="22"></textarea>
+		<div class="toolbar" style="margin:.55rem 0 0">
+			<button type="button" class="btn-sfb btn-primary" id="btn-save-text-check">Запиши текста</button>
+			<span class="muted small" id="text-save-status-check"></span>
+		</div>
+	</section>
+
+	<div class="modal-backdrop" id="modal-format">
+		<div class="modal">
+			<div class="modal-header">
+				<span>Намерено · форматиране</span>
+				<button type="button" data-close="modal-format">×</button>
+			</div>
+			<div class="modal-body">
+				<div class="modal-meta" id="format-meta"></div>
+				<div class="fragment" id="format-fragment"></div>
+				<div class="small muted" style="margin-bottom:.25rem">Става на SFB:</div>
+				<div class="to-sfb" id="format-to-sfb"></div>
+				<div class="format-progress" id="format-progress" hidden aria-live="polite">
+					<span class="sfb-busy-spin" aria-hidden="true"></span>
+					<span id="format-progress-msg">Записва се…</span>
+				</div>
+				<div class="modal-actions">
+					<button type="button" class="btn-sfb btn-ghost" id="format-skip">Пропусни</button>
+					<button type="button" class="btn-sfb" id="format-rest">Оттук нататък всички от същия вид</button>
+					<button type="button" class="btn-sfb btn-primary" id="format-apply">Приложи</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="modal-backdrop" id="modal-sfb-preview">
+		<div class="modal modal-wide">
+			<div class="modal-header">
+				<span>Преглед · както в пясъчника</span>
+				<button type="button" data-close="modal-sfb-preview">×</button>
+			</div>
+			<div class="modal-body">
+				<p class="muted small" id="sfb-preview-meta" style="margin-top:0"></p>
+				{# Same wrapper classes as templates/Sandbox/index.html.twig #}
+				<div class="sfb-sandbox-scroll">
+					<div class="text-content text-content-main" id="sfb-preview-html"></div>
+				</div>
+				<div class="modal-actions">
+					<button type="button" class="btn-sfb" id="btn-sfb-preview-sandbox" title="Същият фрагмент в /sandbox">Отвори в пясъчника</button>
+					<button type="button" class="btn-sfb btn-primary" data-close="modal-sfb-preview">Затвори</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="modal-backdrop" id="modal-check">
+		<div class="modal">
+			<div class="modal-header">
+				<span>Забележка · проверка</span>
+				<button type="button" data-close="modal-check">×</button>
+			</div>
+			<div class="modal-body">
+				<div class="modal-meta" id="check-meta"></div>
+				<div class="fragment" id="check-fragment"></div>
+				<label class="small" for="check-edit">Редакция (кратък фрагмент около проблема)</label>
+				<textarea id="check-edit" rows="4"></textarea>
+				<div class="modal-actions">
+					<button type="button" class="btn-sfb btn-ghost" id="check-skip">Пропусни</button>
+					<button type="button" class="btn-sfb btn-primary" id="check-apply">Запиши</button>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="toast" id="sfb-toast"></div>
+	<div class="sfb-find-progress" id="sfb-find-progress" hidden aria-live="polite">
+		<span class="sfb-busy-spin" aria-hidden="true"></span>
+		<span id="sfb-find-progress-msg">Записва се…</span>
+	</div>
+	<div class="sfb-busy" id="sfb-busy" hidden aria-live="assertive" aria-busy="true">
+		<div class="sfb-busy-card">
+			<span class="sfb-busy-spin" aria-hidden="true"></span>
+			<div class="sfb-busy-text">
+				<strong id="sfb-busy-title">Работи…</strong>
+				<span id="sfb-busy-msg">Работи се…</span>
+			</div>
+		</div>
+	</div>
+</div>
+{% endblock %}
+
+{% block inline_js %}
+<script src="{{ asset('js/sfb-editor.js') }}?v={{ asset_version }}-{{ sfb_v }}"></script>
+{% endblock %}

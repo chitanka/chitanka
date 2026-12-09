@@ -489,6 +489,81 @@ sandbox:
     path: /sandbox
     controller: App\Controller\SandboxController::indexAction
 
+sfb_editor:
+    path: /sfb
+    controller: App\Controller\SfbEditorController::indexAction
+    methods: GET
+
+sfb_editor_upload:
+    path: /sfb/upload
+    controller: App\Controller\SfbEditorController::uploadAction
+    methods: POST
+
+sfb_editor_session:
+    path: /sfb/session
+    controller: App\Controller\SfbEditorController::sessionAction
+    methods: GET
+
+sfb_editor_apply:
+    path: /sfb/apply
+    controller: App\Controller\SfbEditorController::applyAction
+    methods: POST
+
+sfb_editor_marker:
+    path: /sfb/marker
+    controller: App\Controller\SfbEditorController::markerAction
+    methods: POST
+
+sfb_editor_text:
+    path: /sfb/text
+    controller: App\Controller\SfbEditorController::textAction
+    methods: POST
+
+sfb_editor_info:
+    path: /sfb/info
+    controller: App\Controller\SfbEditorController::infoAction
+    methods: POST
+
+sfb_editor_check:
+    path: /sfb/check
+    controller: App\Controller\SfbEditorController::checkAction
+    methods: POST
+
+sfb_editor_check_resolve:
+    path: /sfb/check/resolve
+    controller: App\Controller\SfbEditorController::checkResolveAction
+    methods: POST
+
+sfb_editor_download:
+    path: /sfb/download
+    controller: App\Controller\SfbEditorController::downloadAction
+    methods: GET
+
+sfb_editor_download_zip:
+    path: /sfb/download-zip
+    controller: App\Controller\SfbEditorController::downloadZipAction
+    methods: GET
+
+sfb_editor_reset:
+    path: /sfb/reset
+    controller: App\Controller\SfbEditorController::resetAction
+    methods: POST
+
+sfb_editor_noms:
+    path: /sfb/noms
+    controller: App\Controller\SfbEditorController::nomsAction
+    methods: GET
+
+sfb_editor_replace:
+    path: /sfb/replace
+    controller: App\Controller\SfbEditorController::replaceAction
+    methods: POST
+
+sfb_editor_preview:
+    path: /sfb/preview
+    controller: App\Controller\SfbEditorController::previewAction
+    methods: POST
+
 feedback:
     path: /feedback
     controller: App\Controller\FeedbackController::indexAction

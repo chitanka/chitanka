@@ -25,6 +25,9 @@ services:
             $mainPageSections: '%main.sections%'
             $liternewsFeedUrl: '%liternews_feed_url%'
             $forumFeedUrl: '%forum_feed_url%'
+            $sfbTmpDir: '%sfb_tmp_dir%'
+            $sfbNomenclaturesIni: '%sfb_nomenclatures_ini%'
+            $sfbSessionTtl: '%sfb_session_ttl%'
 
     # makes classes in src/ available to be used as services
     # this creates a service per class whose id is the fully-qualified class name

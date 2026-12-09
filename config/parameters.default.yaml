@@ -99,7 +99,7 @@ parameters:
     global_info_message: Това е огледало на <a href="http://chitanka.info">Моята библиотека</a>.
     analytics_snippet: ~
     use_http_cache: false
-    allow_user_registration: false
+    allow_user_registration: true
     allow_remote_wiki_article: true
     allow_removed_notice: false
     dev.web_profiler_toolbar: false
@@ -170,3 +170,8 @@ parameters:
         css/show_filesize.css: Видим размер на произведенията
 
     user_js: []
+
+    # SFB editor (temporary working files; never stored in DB)
+    sfb_tmp_dir: 'D:/xampp/xampp/sfb-tmp'
+    sfb_nomenclatures_ini: 'D:/chitanka_apps/MyLibPrep/MyLibNomenclatures.ini'
+    sfb_session_ttl: 86400
